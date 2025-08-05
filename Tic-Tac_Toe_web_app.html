@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Play Tic-Tac-Toe against a friend or a challenging computer opponent.">
+    <title>Tic-Tac-Toe: Player vs Player or Computer</title>
+    <style>
+        :root {
+            --bg-color: #282c34;
+            --secondary-bg-color: #3c3f41;
+            --text-color: #fafafa;
+            --primary-color: #61dafb;
+            --secondary-color: #21a1f1;
+            --accent-color: #e06c75;
+            --accent-hover: #be5046;
+            --cell-bg: #fff;
+            --cell-text: #282c34;
+            --cell-hover: #f0f0f0;
+            --cell-win: #98c379;
+            --x-color: #e06c75;
+            --o-color: #61dafb;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, var(--bg-color), var(--secondary-bg-color));
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text-color);
+            padding: 1rem;
+            text-align: center;
+        }
+        
+        h1 { 
+            margin-bottom: 0.5rem;
+            font-size: 2.5rem;
+        }
+
+        .mode-select {
+            margin-bottom: 1.5rem;
+            display: flex;
+            gap: 1rem;
+        }
+
+        .mode-select button {
+            padding: 0.75rem 1.5rem;
+            background: var(--primary-color);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--bg-color);
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        .mode-select button.active,
+        .mode-select button:hover {
+            background: var(--secondary-color);
+            color: var(--text-color);
+        }
+
+        .mode-select button:active {
+            transform: scale(0.98);
+        }
+
+        #board {
+            display: grid;
+            grid-template: repeat(3, 100px) / repeat(3, 100px);
+            gap: 8px;
+            margin-bottom: 1.5rem;
+            background: var(--secondary-bg-color);
+            padding: 8px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .cell {
+            background: var(--cell-bg);
+            color: var(--cell-text);
+            font-size: 3rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            border-radius: 8px;
+            transition: background 0.15s ease-in-out, color 0.15s ease-in-out;
+        }
+        
+        .cell.x {
+            color: var(--x-color);
+        }
+        
+        .cell.o {
+            color: var(--o-color);
+        }
+        
+        .cell:not(.x):not(.o):hover {
+            background: var(--cell-hover);
+        }
+
+        .cell.win {
+            background-color: var(--cell-win);
+            color: var(--bg-color);
+            animation: win-pulse 0.5s infinite alternate;
+        }
+
+        @keyframes win-pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+
+        #message {
+            margin-bottom: 1.5rem;
+            font-size: 1.2rem;
+            min-height: 1.5rem;
+            font-weight: 500;
+        }
+
+        #reset {
+            padding: 0.75rem 1.5rem;
+            background: var(--accent-color);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            color: var(--text-color);
+            font-size: 1rem;
+            font-weight: 600;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        #reset:hover {
+            background: var(--accent-hover);
+        }
+
+        #reset:active {
+            transform: scale(0.98);
+        }
+        
+        /* Responsive design */
+        @media (max-width: 420px) {
+            h1 { font-size: 2rem; }
+            #board { grid-template: repeat(3, 80px) / repeat(3, 80px); }
+            .cell { font-size: 2.5rem; }
+            .mode-select { flex-direction: column; gap: 0.5rem; }
+        }
+    </style>
+</head>
+<body>
+    <h1>Tic-Tac-Toe</h1>
+    <div class="mode-select" role="group" aria-label="Select game mode">
+        <button id="pvpBtn" class="active" aria-pressed="true">Player vs Player</button>
+        <button id="pvcBtn" aria-pressed="false">Player vs Computer</button>
+    </div>
+    <div id="message" role="status" aria-live="polite">Current turn: X</div>
+    <div id="board" role="grid" aria-label="Tic-Tac-Toe board"></div>
+    <button id="reset">Reset Game</button>
+
+    <script>
+        const boardEl = document.getElementById('board');
+        const messageEl = document.getElementById('message');
+        const resetBtn = document.getElementById('reset');
+        const pvpBtn = document.getElementById('pvpBtn');
+        const pvcBtn = document.getElementById('pvcBtn');
+        
+        let board, currentPlayer, gameOver, vsComputer, playerSymbol, computerSymbol;
+
+        // Winning combinations
+        const WIN_COMBOS = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8],
+            [0, 3, 6], [1, 4, 7], [2, 5, 8],
+            [0, 4, 8], [2, 4, 6]
+        ];
+
+        /**
+         * Initializes or resets the game state.
+         */
+        function initGame() {
+            board = Array(9).fill('');
+            currentPlayer = 'X';
+            gameOver = false;
+            renderBoard();
+            updateMessage();
+        }
+
+        /**
+         * Renders the game board based on the current state.
+         */
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            board.forEach((cell, idx) => {
+                const div = document.createElement('div');
+                div.className = 'cell';
+                div.textContent = cell;
+                div.dataset.index = idx;
+                div.setAttribute('role', 'gridcell');
+                div.setAttribute('aria-label', `Cell ${idx + 1}, ${cell ? `filled with ${cell}` : 'empty'}`);
+                if (cell) {
+                    div.classList.add(cell.toLowerCase());
+                } else {
+                    div.addEventListener('click', () => onCellClick(idx));
+                }
+                boardEl.appendChild(div);
+            });
+        }
+
+        /**
+         * Handles a cell click event.
+         * @param {number} idx - The index of the clicked cell.
+         */
+        function onCellClick(idx) {
+            if (gameOver || board[idx]) return;
+            makeMove(idx, currentPlayer);
+            
+            if (!gameOver && vsComputer) {
+                // If the game is not over and it's the computer's turn, make a move after a delay.
+                setTimeout(computerMove, 500);
+            }
+        }
+
+        /**
+         * Makes a move and updates the game state.
+         * @param {number} idx - The index of the cell to mark.
+         * @param {string} player - The current player ('X' or 'O').
+         */
+        function makeMove(idx, player) {
+            board[idx] = player;
+            renderBoard();
+
+            if (checkWin(player)) {
+                endGame(player);
+            } else if (board.every(c => c)) {
+                endGame(null); // It's a draw
+            } else {
+                currentPlayer = player === 'X' ? 'O' : 'X';
+                updateMessage();
+            }
+        }
+
+        /**
+         * Checks if a player has won the game.
+         * @param {string} player - The player to check ('X' or 'O').
+         * @returns {boolean} - True if the player has won, otherwise false.
+         */
+        function checkWin(player) {
+            return WIN_COMBOS.some(combo =>
+                combo.every(i => board[i] === player)
+            );
+        }
+
+        /**
+         * Finds and returns a winning combination for a player if one exists.
+         * @param {string} player - The player to check.
+         * @returns {number[] | null} - The winning combination or null.
+         */
+        function getWinningCombo(player) {
+            for (const combo of WIN_COMBOS) {
+                if (combo.every(i => board[i] === player)) {
+                    return combo;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Handles the end of the game, displaying the result.
+         * @param {string | null} winner - The winning player ('X', 'O'), or null for a draw.
+         */
+        function endGame(winner) {
+            gameOver = true;
+            if (winner) {
+                messageEl.textContent = `${winner} wins!`;
+                const winningCombo = getWinningCombo(winner);
+                if (winningCombo) {
+                    winningCombo.forEach(idx => {
+                        boardEl.children[idx].classList.add('win');
+                    });
+                }
+            } else {
+                messageEl.textContent = "It's a draw!";
+            }
+            // Ensure no more moves can be made
+            boardEl.querySelectorAll('.cell').forEach(cell => {
+                cell.removeEventListener('click', onCellClick);
+            });
+        }
+        
+        /**
+         * Implements a simple AI for the computer's move (Player 'O').
+         */
+        function computerMove() {
+            // Find empty cells
+            const emptyCells = board.map((cell, index) => cell === '' ? index : null).filter(val => val !== null);
+
+            // 1. Check if AI can win
+            for (let i = 0; i < emptyCells.length; i++) {
+                const tempBoard = [...board];
+                tempBoard[emptyCells[i]] = 'O';
+                if (checkWinForAI(tempBoard, 'O')) {
+                    makeMove(emptyCells[i], 'O');
+                    return;
+                }
+            }
+
+            // 2. Check if player can win and block them
+            for (let i = 0; i < emptyCells.length; i++) {
+                const tempBoard = [...board];
+                tempBoard[emptyCells[i]] = 'X';
+                if (checkWinForAI(tempBoard, 'X')) {
+                    makeMove(emptyCells[i], 'O');
+                    return;
+                }
+            }
+
+            // 3. Take center if available
+            if (board[4] === '') {
+                makeMove(4, 'O');
+                return;
+            }
+
+            // 4. Take a corner if available
+            const corners = [0, 2, 6, 8].filter(c => board[c] === '');
+            if (corners.length > 0) {
+                const randomCorner = corners[Math.floor(Math.random() * corners.length)];
+                makeMove(randomCorner, 'O');
+                return;
+            }
+
+            // 5. Take any remaining side
+            const sides = [1, 3, 5, 7].filter(s => board[s] === '');
+            if (sides.length > 0) {
+                const randomSide = sides[Math.floor(Math.random() * sides.length)];
+                makeMove(randomSide, 'O');
+                return;
+            }
+        }
+
+        /**
+         * Helper function to check for a win in a hypothetical board.
+         * @param {string[]} tempBoard - The hypothetical board array.
+         * @param {string} player - The player to check for a win.
+         * @returns {boolean} - True if a win is found.
+         */
+        function checkWinForAI(tempBoard, player) {
+            return WIN_COMBOS.some(combo =>
+                combo.every(i => tempBoard[i] === player)
+            );
+        }
+
+        /**
+         * Updates the message element to show the current game status.
+         */
+        function updateMessage() {
+            messageEl.textContent = `Current turn: ${currentPlayer}`;
+        }
+        
+        /**
+         * Sets up event listeners for game mode buttons and reset button.
+         */
+        function setupEventListeners() {
+            pvpBtn.addEventListener('click', () => {
+                vsComputer = false;
+                pvpBtn.classList.add('active');
+                pvcBtn.classList.remove('active');
+                pvpBtn.setAttribute('aria-pressed', 'true');
+                pvcBtn.setAttribute('aria-pressed', 'false');
+                initGame();
+            });
+
+            pvcBtn.addEventListener('click', () => {
+                vsComputer = true;
+                pvpBtn.classList.remove('active');
+                pvcBtn.classList.add('active');
+                pvpBtn.setAttribute('aria-pressed', 'false');
+                pvcBtn.setAttribute('aria-pressed', 'true');
+                initGame();
+            });
+
+            resetBtn.addEventListener('click', initGame);
+        }
+
+        // Initialize the game on page load
+        vsComputer = false;
+        setupEventListeners();
+        initGame();
+    </script>
+</body>
+</html>
